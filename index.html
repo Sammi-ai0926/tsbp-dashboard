@@ -140,4 +140,786 @@
     .red-line { color: #dc2626; font-weight: 700; }
     .black-line { color: #334155; }
 
-    /* Mobile
+    /* Mobile Cards */
+    .mobile-cards { display: none; }
+    @media (max-width: 768px) {
+      .table-wrap { display: none; }
+      .mobile-cards { display: flex; flex-direction: column; gap: 10px; }
+    }
+    .m-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .m-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+    .m-card-title { font-size: 14px; font-weight: 800; color: var(--text); }
+    .m-card-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .m-card-prog { font-size: 12px; background: #f8fafc; padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+
+    /* Modals & Bottom Sheet */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 100;
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: #fff; border-radius: 16px; width: 100%; max-width: 560px; max-height: 90vh;
+      overflow-y: auto; padding: 18px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+    }
+    @media (max-width: 600px) {
+      .overlay { align-items: flex-end; padding: 0; }
+      .modal { border-radius: 20px 20px 0 0; max-height: 92vh; padding: 18px 16px 26px; }
+    }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 14px; font-family: inherit;
+    }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border); background: #fff;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a;
+      color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      z-index: 200; display: none; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <img src="./icon-192.png" alt="TSBP" onerror="this.style.display='none'" />
+    <div>
+      <h1>TSBP 管制儀表板</h1>
+      <div class="sub" id="syncTimeText">尚未連線</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="tabs">
+      <button class="tab-btn active" data-view="overview">長官總覽</button>
+      <button class="tab-btn" data-view="tracker">內部管制</button>
+    </div>
+    <button class="btn btn-sm" id="btnRefresh">🔄 同步</button>
+    <button class="btn btn-sm" id="btnSettings">⚙️</button>
+  </div>
+</header>
+
+<main class="container">
+  <div id="statusBanner" class="banner hidden"></div>
+
+  <!-- VIEW 1: 長官總覽 -->
+  <section id="viewOverview">
+    <div class="kpi-grid" id="kpiGrid"></div>
+
+    <div class="section">
+      <div class="sec-head">
+        <h2 class="sec-title">📅 近期關鍵里程碑倒數（台灣時間即時計算）</h2>
+        <button class="btn btn-sm" id="btnToggleAllMs">展開全部</button>
+      </div>
+      <div class="ms-grid" id="msGrid"><div style="font-size:13px;color:var(--muted);">載入中...</div></div>
+    </div>
+
+    <div class="section" id="latestUpdatesSec">
+      <div class="sec-head">
+        <h2 class="sec-title" id="updatesTitle">📝 本次更新摘要</h2>
+        <button class="btn btn-sm" id="btnToggleUpdates">收合 / 展開</button>
+      </div>
+      <div id="updatesBody"></div>
+    </div>
+
+    <div class="charts-grid" id="chartsGrid"></div>
+  </section>
+
+  <!-- VIEW 2: 中心內部管制 -->
+  <section id="viewTracker" class="hidden">
+    <div class="section">
+      <div class="sec-head">
+        <h2 class="sec-title">📋 專案管制明細（點擊標題或 ✏️ 快速更新）</h2>
+        <button class="btn btn-primary btn-sm" id="btnAddItem">＋ 新增項目</button>
+      </div>
+      <div class="filters">
+        <input type="search" id="fSearch" placeholder="搜尋編號、工作名稱、負責人、進度..." />
+        <select id="fCategory"><option value="">全部類別</option></select>
+        <select id="fStatus"><option value="">全部狀態</option></select>
+        <select id="fPriority">
+          <option value="">全部優先級</option>
+          <option value="P0">P0</option>
+          <option value="P1">P1</option>
+          <option value="P2">P2</option>
+        </select>
+        <button class="btn btn-sm" id="btnClearFilter">清除篩選</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:54px;">操作</th>
+              <th style="width:55px;">編號</th>
+              <th style="width:60px;">優先</th>
+              <th style="width:100px;">類別</th>
+              <th style="min-width:180px;">待辦事項</th>
+              <th style="width:90px;">負責人</th>
+              <th style="width:95px;">期限</th>
+              <th style="width:85px;">狀態</th>
+              <th style="min-width:240px;">最新進度回報（紅字＝最新日）</th>
+            </tr>
+          </thead>
+          <tbody id="trackerTbody"></tbody>
+        </table>
+      </div>
+      <div class="mobile-cards" id="mobileCards"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 連線與金鑰設定視窗 -->
+<div class="overlay" id="modalConfig">
+  <div class="modal">
+    <h2 style="margin:0 0 6px;font-size:17px;">🔐 TSBP 連線設定（僅存於本機）</h2>
+    <p style="margin:0 0 14px;font-size:12px;color:var(--muted);">
+      為保護公務資料，網頁本身不含任何試算表網址或內容。請輸入一次 Apps Script 部署網址與通關密語，之後開啟即自動登入。
+    </p>
+    <div class="form-group">
+      <label>Apps Script 部署網址（以 /exec 結尾）</label>
+      <input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+    </div>
+    <div class="form-group">
+      <label>通關密語（金鑰）</label>
+      <input type="password" id="cfgToken" placeholder="請輸入通關密語（例如 TSBP）" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;">
+      <button class="btn btn-sm" id="btnCopyShareLink">🔗 複製同仁一鍵登入連結</button>
+      <button class="btn btn-sm" id="btnCloseConfig">取消</button>
+      <button class="btn btn-primary" id="btnSaveConfig">儲存並同步</button>
+    </div>
+  </div>
+</div>
+
+<!-- 編輯 / 新增視窗（手機底部滑出） -->
+<div class="overlay" id="modalEdit">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h2 id="editModalTitle" style="margin:0;font-size:16px;">✏️ 快速更新進度</h2>
+      <button class="btn btn-sm" id="btnCloseEdit">✕</button>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label>編號</label>
+        <input type="text" id="edId" placeholder="例：71" />
+      </div>
+      <div class="form-group">
+        <label>類別</label>
+        <input type="text" id="edCategory" placeholder="例：捐血站建置" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>待辦事項</label>
+      <input type="text" id="edTitle" />
+    </div>
+    <div class="form-group">
+      <label>優先級</label>
+      <div class="pill-group" id="edPriorityPills">
+        <button type="button" class="pill" data-val="P0">P0 緊急</button>
+        <button type="button" class="pill" data-val="P1">P1 重要</button>
+        <button type="button" class="pill" data-val="P2">P2 一般</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>目前狀態</label>
+      <div class="pill-group" id="edStatusPills">
+        <button type="button" class="pill" data-val="進行中">進行中</button>
+        <button type="button" class="pill" data-val="紅燈/延遲">紅燈/延遲</button>
+        <button type="button" class="pill" data-val="待決策">待決策</button>
+        <button type="button" class="pill" data-val="尚未啟動">尚未啟動</button>
+        <button type="button" class="pill" data-val="已解管">已解管</button>
+      </div>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label>負責人</label>
+        <input type="text" id="edOwner" />
+      </div>
+      <div class="form-group">
+        <label>期限／里程碑</label>
+        <input type="text" id="edDeadline" placeholder="例：12/28" />
+      </div>
+    </div>
+    <div class="form-group">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <label style="margin:0;">最新進度回報</label>
+        <button type="button" class="btn btn-sm" id="btnInsertToday" style="color:var(--red);border-color:#fecaca;background:#fff5f5;">🔴 帶入今日日期並置頂</button>
+      </div>
+      <textarea id="edProgress" rows="4" placeholder="MM/DD：輸入最新進度..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>追蹤備註</label>
+      <input type="text" id="edNote" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+      <button class="btn" id="btnCancelEdit">取消</button>
+      <button class="btn btn-primary" id="btnSaveEdit">💾 儲存並寫回個人副本</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function() {
+  const LS_URL = 'tsbp_api_url_v1';
+  const LS_TOKEN = 'tsbp_api_token_v1';
+
+  let state = {
+    url: '',
+    token: '',
+    items: [],
+    milestones: [],
+    latestUpdates: [],
+    latestUpdatesMeta: {},
+    overviewNote: '',
+    updatedAt: '',
+    showAllMs: false,
+    showUpdates: true,
+    editingItem: null
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const normId = (v) => String(v == null ? '' : v).replace(/^#/, '').trim();
+
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = 'none'; }, 2800);
+  }
+
+  function safeGet(k) { try { return localStorage.getItem(k) || ''; } catch(e) { return ''; } }
+  function safeSet(k, v) { try { localStorage.setItem(k, v); } catch(e) {} }
+
+  // 支援一鍵登入連結 #url=...&token=...
+  function checkHashSetup() {
+    if (location.hash && location.hash.includes('url=')) {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const u = params.get('url');
+      const tk = params.get('token');
+      if (u) safeSet(LS_URL, u.trim());
+      if (tk) safeSet(LS_TOKEN, tk.trim());
+      history.replaceState(null, '', location.pathname + location.search);
+      toast('✅ 已透過連結自動完成連線設定！');
+    }
+  }
+
+  function getTaiwanToday() {
+    const str = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); // YYYY-MM-DD
+    const [y, m, d] = str.split('-').map(Number);
+    return { y, m, d, dateObj: new Date(y, m - 1, d), mmdd: String(m).padStart(2,'0') + '/' + String(d).padStart(2,'0') };
+  }
+
+  function parseDateStr(str) {
+    if (!str) return null;
+    const s = String(str).trim();
+    let m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    m = s.match(/(\d{1,2})[\/\-](\d{1,2})/);
+    if (m) {
+      const tw = getTaiwanToday();
+      let yr = tw.y;
+      const mo = Number(m[1]);
+      if (tw.m >= 11 && mo <= 2) yr += 1;
+      else if (tw.m <= 2 && mo >= 11) yr -= 1;
+      return new Date(yr, mo - 1, Number(m[2]));
+    }
+    return null;
+  }
+
+  // 跨年紅黑字判讀引擎
+  function formatProgressHtml(text) {
+    if (!text) return '<span style="color:var(--muted);">—</span>';
+    const lines = String(text).split(/\r?\n/).filter(l => l.trim() !== '');
+    const parsed = lines.map(line => {
+      const m = line.match(/^\s*(\d{1,2})\/(\d{1,2})\s*[：:]/);
+      return { line, mo: m ? Number(m[1]) : null, da: m ? Number(m[2]) : null };
+    });
+    const months = parsed.filter(p => p.mo !== null).map(p => p.mo);
+    const hasCrossYear = months.some(m => m >= 11) && months.some(m => m <= 2);
+    let maxScore = -1;
+    parsed.forEach(p => {
+      if (p.mo !== null) {
+        const yAdj = (hasCrossYear && p.mo <= 2) ? 1 : 0;
+        p.score = yAdj * 10000 + p.mo * 100 + p.da;
+        if (p.score > maxScore) maxScore = p.score;
+      }
+    });
+    return parsed.map(p => {
+      const cls = (maxScore > 0 && p.score === maxScore) ? 'red-line' : 'black-line';
+      return `<div class="${cls}">${esc(p.line)}</div>`;
+    }).join('');
+  }
+
+  function isDone(st) { return /解管|完成|結案/.test(String(st || '')); }
+  function isRed(st) { return /紅燈|延遲|逾期|卡關|急迫/.test(String(st || '')); }
+  function isPending(st) { return /尚未|待辦|未啟動|暫緩/.test(String(st || '')); }
+
+  function statusBadge(st) {
+    const s = String(st || '進行中');
+    if (isDone(s)) return `<span class="badge b-green">${esc(s)}</span>`;
+    if (isRed(s)) return `<span class="badge b-red">${esc(s)}</span>`;
+    if (/決策/.test(s)) return `<span class="badge b-purple">${esc(s)}</span>`;
+    if (isPending(s)) return `<span class="badge b-gray">${esc(s)}</span>`;
+    return `<span class="badge b-blue">${esc(s)}</span>`;
+  }
+
+  async function fetchData() {
+    if (!state.url || !state.token) {
+      openConfigModal();
+      return;
+    }
+    const b = $('statusBanner');
+    b.className = 'banner';
+    b.innerHTML = '<span>⏳ 正在從個人管制副本同步最新資料...</span>';
+    b.classList.remove('hidden');
+
+    try {
+      const sep = state.url.includes('?') ? '&' : '?';
+      const res = await fetch(`${state.url}${sep}token=${encodeURIComponent(state.token)}&_t=${Date.now()}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || '驗證失敗或讀取錯誤');
+
+      state.items = data.items || data.rows || [];
+      state.milestones = data.milestones || [];
+      state.latestUpdates = data.latestUpdates || [];
+      state.latestUpdatesMeta = data.latestUpdatesMeta || {};
+      state.overviewNote = data.overviewNote || '';
+      state.updatedAt = data.updatedAt || '';
+
+      $('syncTimeText').textContent = `已連線｜${state.overviewNote || state.updatedAt}`;
+      b.classList.add('hidden');
+      populateFilterOptions();
+      renderAll();
+      toast(`✅ 同步完成（共 ${state.items.length} 項）`);
+    } catch (err) {
+      b.className = 'banner error';
+      b.innerHTML = `<span>⚠️ 連線失敗：${esc(err.message)}</span><button class="btn btn-sm" onclick="document.getElementById('btnSettings').click()">檢查設定</button>`;
+      b.classList.remove('hidden');
+    }
+  }
+
+  function renderAll() {
+    renderKPIs();
+    renderMilestones();
+    renderUpdates();
+    renderCharts();
+    renderTracker();
+  }
+
+  function renderKPIs() {
+    const total = state.items.length;
+    const done = state.items.filter(i => isDone(i.status)).length;
+    const red = state.items.filter(i => !isDone(i.status) && isRed(i.status)).length;
+    const pending = state.items.filter(i => !isDone(i.status) && isPending(i.status)).length;
+    const active = total - done - red - pending;
+    const p0 = state.items.filter(i => !isDone(i.status) && String(i.priority).toUpperCase().includes('P0')).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+
+    const cards = [
+      { label: '總列管項目', val: total, sub: '個人管制副本', color: '#0f172a', filter: {} },
+      { label: '已解管 / 完成', val: done, sub: `完成率 ${pct}%`, color: '#15803d', filter: { status: '已解管' } },
+      { label: '進行中', val: active, sub: '正常推進', color: '#1d4ed8', filter: { status: '進行中' } },
+      { label: '紅燈 / 延遲', val: red, sub: '需優先處置', color: '#dc2626', filter: { status: '紅燈' } },
+      { label: '尚未啟動 / 待辦', val: pending, sub: '排程中', color: '#64748b', filter: { status: '尚未' } },
+      { label: 'P0 最高優先', val: p0, sub: '未解管急件', color: '#b45309', filter: { priority: 'P0' } }
+    ];
+
+    $('kpiGrid').innerHTML = cards.map((c, idx) => `
+      <div class="kpi-card" data-kpi="${idx}">
+        <div class="kpi-label">${c.label}</div>
+        <div class="kpi-val" style="color:${c.color}">${c.val}</div>
+        <div class="kpi-sub">${c.sub}</div>
+      </div>
+    `).join('');
+
+    $('kpiGrid').querySelectorAll('.kpi-card').forEach((el, idx) => {
+      el.onclick = () => {
+        const f = cards[idx].filter;
+        $('fSearch').value = '';
+        $('fCategory').value = '';
+        $('fPriority').value = f.priority || '';
+        $('fStatus').value = '';
+        if (f.status) {
+          const opt = Array.from($('fStatus').options).find(o => o.value.includes(f.status));
+          if (opt) $('fStatus').value = opt.value;
+        }
+        switchView('tracker');
+        renderTracker();
+      };
+    });
+  }
+
+  function renderMilestones() {
+    const grid = $('msGrid');
+    if (!state.milestones.length) {
+      grid.innerHTML = '<div style="font-size:13px;color:var(--muted);">目前無到期與待決策節點（請確認 Code.gs 已升級至含 milestones 之 V2/V3 版）。</div>';
+      return;
+    }
+    const tw = getTaiwanToday();
+    const enriched = state.milestones.map(m => {
+      const dt = parseDateStr(m.date);
+      const isDec = /決策/.test(String(m.category || '') + String(m.nextStep || ''));
+      let diff = null;
+      if (dt) diff = Math.round((dt - tw.dateObj) / 86400000);
+      return { ...m, diff, isDec };
+    });
+
+    const list = state.showAllMs ? enriched : enriched.filter(m => m.isDec || (m.diff !== null && m.diff <= 14)).slice(0, 8);
+    const displayList = list.length ? list : enriched.slice(0, 6);
+
+    grid.innerHTML = displayList.map(m => {
+      let badgeHtml = '<span class="badge b-gray">待確認</span>';
+      let cardCls = 'ms-card';
+      if (m.isDec && m.diff === null) {
+        badgeHtml = '<span class="badge b-purple">待主任決策</span>';
+        cardCls += ' decision';
+      } else if (m.diff !== null) {
+        if (m.diff < 0) { badgeHtml = `<span class="badge b-red">已過 ${Math.abs(m.diff)} 天</span>`; cardCls += ' urgent'; }
+        else if (m.diff === 0) { badgeHtml = `<span class="badge b-red">今日到期</span>`; cardCls += ' urgent'; }
+        else if (m.diff <= 5) { badgeHtml = `<span class="badge b-red">倒數 ${m.diff} 天</span>`; cardCls += ' urgent'; }
+        else if (m.diff <= 14) { badgeHtml = `<span class="badge b-amber">倒數 ${m.diff} 天</span>`; }
+        else { badgeHtml = `<span class="badge b-blue">倒數 ${m.diff} 天</span>`; }
+      }
+      return `
+        <div class="${cardCls}" data-ms-id="${esc(normId(m.id))}">
+          <div class="ms-top">
+            <span class="ms-date">${esc(m.date || '待定')} ${m.id ? '#' + esc(normId(m.id)) : ''}</span>
+            ${badgeHtml}
+          </div>
+          <div class="ms-title">${esc(m.title)}</div>
+          <div class="ms-meta">${esc(m.owner || '')} ${m.nextStep ? '｜' + esc(m.nextStep) : ''}</div>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.ms-card').forEach(el => {
+      el.onclick = () => {
+        const id = el.getAttribute('data-ms-id');
+        if (id) {
+          $('fSearch').value = id;
+          $('fCategory').value = ''; $('fStatus').value = ''; $('fPriority').value = '';
+          switchView('tracker');
+          renderTracker();
+        }
+      };
+    });
+  }
+
+  function renderUpdates() {
+    const body = $('updatesBody');
+    const title = $('updatesTitle');
+    const sub = state.latestUpdatesMeta && state.latestUpdatesMeta.subtitle ? `（${state.latestUpdatesMeta.subtitle}）` : '';
+    title.textContent = `📝 本次更新摘要 ${sub}`;
+
+    if (!state.latestUpdates.length) {
+      body.innerHTML = '<div style="font-size:13px;color:var(--muted);">尚無本次更新紀錄。</div>';
+      return;
+    }
+    body.classList.toggle('hidden', !state.showUpdates);
+    body.innerHTML = state.latestUpdates.map(u => `
+      <div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
+        <div style="font-weight:700;color:var(--primary);">#${esc(normId(u.id))} ${esc(u.title)} <span class="badge b-amber">${esc(u.action || '更新')}</span></div>
+        <div style="margin-top:3px;color:var(--text);">${esc(u.content)}</div>
+        ${u.nextStep ? `<div style="margin-top:2px;font-size:12px;color:var(--muted);">下一步：${esc(u.nextStep)}</div>` : ''}
+      </div>
+    `).join('');
+  }
+
+  function renderCharts() {
+    // 統計圖表排除「已解管／完成」，僅統計目前列管中項目
+    const activeItems = state.items.filter(i => !isDone(i.status));
+    const total = activeItems.length || 1;
+    const red = activeItems.filter(i => isRed(i.status)).length;
+    const pending = activeItems.filter(i => !isRed(i.status) && isPending(i.status)).length;
+    const active = activeItems.length - red - pending;
+
+    // 1. Donut SVG（僅未解管）
+    const segs = [
+      { label: '進行中', val: active, color: '#2563eb' },
+      { label: '紅燈/延遲', val: red, color: '#dc2626' },
+      { label: '尚未啟動', val: pending, color: '#94a3b8' }
+    ];
+    let offset = 0;
+    const r = 42, C = 2 * Math.PI * r;
+    const circles = segs.map(s => {
+      const len = (s.val / total) * C;
+      const html = `<circle cx="55" cy="55" r="${r}" fill="none" stroke="${s.color}" stroke-width="16" stroke-dasharray="${len} ${C}" stroke-dashoffset="-${offset}" />`;
+      offset += len;
+      return html;
+    }).join('');
+
+    const donutHtml = `
+      <div class="chart-box">
+        <h3 class="sec-title" style="margin-bottom:10px;">📊 列管中燈號佔比（不含已解管）</h3>
+        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+          <svg width="110" height="110" viewBox="0 0 110 110" style="transform:rotate(-90deg);">
+            <circle cx="55" cy="55" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="16" />
+            ${circles}
+          </svg>
+          <div style="flex:1;min-width:140px;font-size:13px;">
+            ${segs.map(s => `<div style="display:flex;justify-content:space-between;margin-bottom:5px;"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${s.color};margin-right:6px;"></span>${s.label}</span><b>${s.val} (${activeItems.length ? Math.round(s.val/total*100) : 0}%)</b></div>`).join('')}
+          </div>
+        </div>
+      </div>`;
+
+    // Helper for bar charts（僅未解管）
+    function makeGroupChart(title, keyFn, colorFn) {
+      const map = {};
+      activeItems.forEach(i => {
+        const k = keyFn(i) || '未分類';
+        map[k] = (map[k] || 0) + 1;
+      });
+      const rows = Object.entries(map).sort((a,b) => b[1] - a[1]).slice(0, 7);
+      const maxVal = rows.length ? rows[0][1] : 1;
+      return `
+        <div class="chart-box">
+          <h3 class="sec-title" style="margin-bottom:10px;">${title}</h3>
+          ${rows.map(([k, count]) => `
+            <div class="bar-row">
+              <div class="bar-label"><span>${esc(k)}</span><span>${count} 項</span></div>
+              <div class="bar-track">
+                <div class="bar-seg" style="width:${(count/maxVal)*100}%;background:${colorFn(k)};"></div>
+              </div>
+            </div>
+          `).join('') || '<div style="font-size:13px;color:var(--muted);">目前無列管中項目</div>'}
+        </div>`;
+    }
+
+    const catHtml = makeGroupChart('🗂️ 業務類別分佈（未解管）', i => i.category, () => '#3b82f6');
+    const prioHtml = makeGroupChart('🔥 優先級結構（未解管）', i => i.priority, k => String(k).includes('P0') ? '#dc2626' : (String(k).includes('P1') ? '#f59e0b' : '#64748b'));
+    const ownerHtml = makeGroupChart('👥 承辦人負荷分佈（未解管）', i => String(i.owner || '未指派').split(/[、,\/]/)[0].trim(), () => '#6366f1');
+
+    $('chartsGrid').innerHTML = donutHtml + catHtml + prioHtml + ownerHtml;
+  }
+
+  function populateFilterOptions() {
+    const cats = [...new Set(state.items.map(i => i.category).filter(Boolean))];
+    const sts = [...new Set(state.items.map(i => i.status).filter(Boolean))];
+    $('fCategory').innerHTML = '<option value="">全部類別</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    $('fStatus').innerHTML = '<option value="">全部狀態</option>' + sts.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  }
+
+  function renderTracker() {
+    const q = $('fSearch').value.trim().toLowerCase();
+    const fc = $('fCategory').value;
+    const fs = $('fStatus').value;
+    const fp = $('fPriority').value;
+
+    const filtered = state.items.filter(i => {
+      if (fc && i.category !== fc) return false;
+      if (fs && i.status !== fs) return false;
+      if (fp && !String(i.priority || '').toUpperCase().includes(fp)) return false;
+      if (q) {
+        const hay = `${i.id} ${i.category} ${i.title} ${i.owner} ${i.deadline} ${i.status} ${i.progress} ${i.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    // Desktop Table
+    $('trackerTbody').innerHTML = filtered.map(i => `
+      <tr>
+        <td><button class="btn btn-sm" data-edit-id="${esc(normId(i.id))}">✏️</button></td>
+        <td><b>#${esc(normId(i.id))}</b></td>
+        <td><span class="badge ${String(i.priority).includes('P0')?'b-red':(String(i.priority).includes('P1')?'b-amber':'b-gray')}">${esc(i.priority || '-')}</span></td>
+        <td>${esc(i.category)}</td>
+        <td><div class="title-link" data-edit-id="${esc(normId(i.id))}">${esc(i.title)}</div><div style="font-size:11px;color:var(--muted);">${esc(i.note || '')}</div></td>
+        <td>${esc(i.owner)}</td>
+        <td>${esc(i.deadline)}</td>
+        <td>${statusBadge(i.status)}</td>
+        <td>${formatProgressHtml(i.progress)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px;">查無符合條件的項目</td></tr>';
+
+    // Mobile Cards
+    $('mobileCards').innerHTML = filtered.map(i => `
+      <div class="m-card">
+        <div class="m-card-head">
+          <div class="m-card-title">#${esc(normId(i.id))} ${esc(i.title)}</div>
+          <button class="btn btn-sm" data-edit-id="${esc(normId(i.id))}">✏️ 更新</button>
+        </div>
+        <div class="m-card-meta">
+          ${statusBadge(i.status)}
+          <span class="badge ${String(i.priority).includes('P0')?'b-red':'b-gray'}">${esc(i.priority || '-')}</span>
+          <span>👤 ${esc(i.owner || '未指派')}</span>
+          <span>📅 ${esc(i.deadline || '無期限')}</span>
+        </div>
+        <div class="m-card-prog">${formatProgressHtml(i.progress)}</div>
+      </div>
+    `).join('') || '<div style="text-align:center;color:var(--muted);padding:24px;">查無符合條件的項目</div>';
+  }
+
+  function switchView(v) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+    $('viewOverview').classList.toggle('hidden', v !== 'overview');
+    $('viewTracker').classList.toggle('hidden', v !== 'tracker');
+  }
+
+  function setPillGroup(containerId, val) {
+    $(containerId).querySelectorAll('.pill').forEach(p => {
+      p.classList.toggle('active', p.dataset.val === val || (val && p.dataset.val.includes(val)));
+    });
+  }
+
+  function getPillGroup(containerId, fallback) {
+    const active = $(containerId).querySelector('.pill.active');
+    return active ? active.dataset.val : fallback;
+  }
+
+  function openEditModal(id) {
+    const item = id ? state.items.find(i => normId(i.id) === normId(id)) : null;
+    state.editingItem = item;
+    $('editModalTitle').textContent = item ? `✏️ 更新 #${normId(item.id)}` : '＋ 新增管制項目';
+    $('edId').value = item ? normId(item.id) : String(Math.max(0, ...state.items.map(x => parseInt(normId(x.id), 10) || 0)) + 1);
+    $('edCategory').value = item ? (item.category || '') : '';
+    $('edTitle').value = item ? (item.title || '') : '';
+    $('edOwner').value = item ? (item.owner || '') : '';
+    $('edDeadline').value = item ? (item.deadline || '') : '';
+    $('edProgress').value = item ? (item.progress || '') : '';
+    $('edNote').value = item ? (item.note || '') : '';
+    setPillGroup('edPriorityPills', item ? (item.priority || 'P1') : 'P1');
+    setPillGroup('edStatusPills', item ? (item.status || '進行中') : '進行中');
+    $('modalEdit').classList.add('show');
+  }
+
+  async function saveEdit() {
+    const id = normId($('edId').value);
+    if (!id) { toast('⚠️ 請填寫編號'); return; }
+    const orig = state.editingItem || {};
+    const updated = {
+      ...orig,
+      '編號': id, id: id,
+      '類別': $('edCategory').value.trim(), category: $('edCategory').value.trim(),
+      '優先級': getPillGroup('edPriorityPills', 'P1'), priority: getPillGroup('edPriorityPills', 'P1'),
+      '待辦事項': $('edTitle').value.trim(), title: $('edTitle').value.trim(),
+      '負責人': $('edOwner').value.trim(), owner: $('edOwner').value.trim(),
+      '期限／里程碑': $('edDeadline').value.trim(), deadline: $('edDeadline').value.trim(),
+      '目前狀態': getPillGroup('edStatusPills', '進行中'), status: getPillGroup('edStatusPills', '進行中'),
+      '追蹤備註': $('edNote').value.trim(), note: $('edNote').value.trim(),
+      '最新進度回報': $('edProgress').value.trim(), progress: $('edProgress').value.trim()
+    };
+
+    const btn = $('btnSaveEdit');
+    btn.disabled = true; btn.textContent = '⏳ 寫入中...';
+    try {
+      const res = await fetch(state.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: state.token, action: 'upsert', item: updated })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || '寫入失敗');
+
+      const idx = state.items.findIndex(i => normId(i.id) === id);
+      if (idx >= 0) state.items[idx] = updated;
+      else state.items.push(updated);
+
+      $('modalEdit').classList.remove('show');
+      renderAll();
+      toast(`✅ #${id} 已寫回個人管制副本！`);
+    } catch (err) {
+      toast('❌ 寫入失敗：' + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '💾 儲存並寫回個人副本';
+    }
+  }
+
+  function openConfigModal() {
+    $('cfgUrl').value = state.url;
+    $('cfgToken').value = state.token;
+    $('modalConfig').classList.add('show');
+  }
+
+  // Event Listeners
+  document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => switchView(b.dataset.view));
+  $('btnRefresh').onclick = fetchData;
+  $('btnSettings').onclick = openConfigModal;
+  $('btnCloseConfig').onclick = () => $('modalConfig').classList.remove('show');
+  $('btnSaveConfig').onclick = () => {
+    const u = $('cfgUrl').value.trim();
+    const t = $('cfgToken').value.trim();
+    if (!u || !t) { toast('⚠️ 請填寫完整網址與通關密語'); return; }
+    state.url = u; state.token = t;
+    safeSet(LS_URL, u); safeSet(LS_TOKEN, t);
+    $('modalConfig').classList.remove('show');
+    fetchData();
+  };
+  $('btnCopyShareLink').onclick = () => {
+    const u = $('cfgUrl').value.trim() || state.url;
+    const t = $('cfgToken').value.trim() || state.token;
+    if (!u || !t) { toast('⚠️ 請先填入網址與通關密語'); return; }
+    const link = `${location.origin}${location.pathname}#url=${encodeURIComponent(u)}&token=${encodeURIComponent(t)}`;
+    navigator.clipboard.writeText(link).then(() => toast('🔗 已複製一鍵登入連結，可直接私訊同仁！'));
+  };
+
+  $('btnToggleAllMs').onclick = () => {
+    state.showAllMs = !state.showAllMs;
+    $('btnToggleAllMs').textContent = state.showAllMs ? '精簡顯示' : '展開全部';
+    renderMilestones();
+  };
+  $('btnToggleUpdates').onclick = () => { state.showUpdates = !state.showUpdates; renderUpdates(); };
+  $('btnAddItem').onclick = () => openEditModal(null);
+  $('btnCloseEdit').onclick = () => $('modalEdit').classList.remove('show');
+  $('btnCancelEdit').onclick = () => $('modalEdit').classList.remove('show');
+  $('btnSaveEdit').onclick = saveEdit;
+
+  $('btnInsertToday').onclick = () => {
+    const tw = getTaiwanToday();
+    const ta = $('edProgress');
+    const prefix = `${tw.mmdd}：`;
+    ta.value = prefix + (ta.value ? '\n' + ta.value : '');
+    ta.focus();
+    ta.setSelectionRange(prefix.length, prefix.length);
+  };
+
+  ['edPriorityPills', 'edStatusPills'].forEach(gid => {
+    $(gid).onclick = (e) => {
+      if (e.target.classList.contains('pill')) setPillGroup(gid, e.target.dataset.val);
+    };
+  });
+
+  ['fSearch', 'fCategory', 'fStatus', 'fPriority'].forEach(id => {
+    $(id).addEventListener('input', renderTracker);
+    $(id).addEventListener('change', renderTracker);
+  });
+  $('btnClearFilter').onclick = () => {
+    $('fSearch').value = ''; $('fCategory').value = ''; $('fStatus').value = ''; $('fPriority').value = '';
+    renderTracker();
+  };
+
+  // 全域事件委派處理編輯按鈕
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-edit-id]');
+    if (btn) openEditModal(btn.getAttribute('data-edit-id'));
+  });
+
+  // 註冊 PWA Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // 初始化
+  checkHashSetup();
+  state.url = safeGet(LS_URL);
+  state.token = safeGet(LS_TOKEN);
+  if (state.url && state.token) fetchData();
+  else openConfigModal();
+})();
+</script>
+</body>
+</html>
